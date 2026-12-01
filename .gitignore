@@ -1,0 +1,34 @@
+# Entorno virtual de Python
+.venv/
+venv/
+
+# Archivos temporales de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Credenciales y configuraciones privadas
+.env
+.env.*
+!.env.example
+
+# Documentos de entrada
+/01_PDF_ENTRADA/
+
+# Resultados generados por el Parser
+/02_MARKDOWN_*/
+/03_JSON_ESTRUCTURADO/
+/04_CSV_CONSOLIDADO/
+/05_CONTROL_CALIDAD/
+/07_CSV_ESTANDARIZADO/
+
+# Archivos temporales del sistema
+Thumbs.db
+.DS_Store
+*.tmp
+*.log
+
+# Configuraciones locales de VS Code
+.vscode/
+# Resultados de pruebas
+/06_PRUEBAS/

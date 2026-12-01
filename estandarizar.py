@@ -19,6 +19,15 @@ def measurement(r,p,parameter,unit,value,j,**extra):
     return dict(meta(r),punto=p,parametro=parameter,unidad=unit,resultado_original=value,operador=(m[1] or '=') if m else '',valor_numerico=m[2].replace(',','.') if m else '',columna_origen=j+1,estado_validacion='PENDIENTE_REVISION',**extra)
 
 
+def geometria_tablas():
+    out={}
+    for p in (BASE/'03_JSON_ESTRUCTURADO').glob('*_tablas_reconstruido.json'):
+        d=json.loads(p.read_text(encoding='utf-8-sig'))
+        for t in d.get('tablas',[]):out[(d['id_documento'],t['id_tabla'])]=t.get('geometria_filas',[])
+    return out
+
+GEOMETRIA=None
+
 def interpretar(section, rows, a):
     # Identificar encabezados por contenido, no por nombre de archivo.
     for i, line in enumerate(a[:12]):
@@ -40,27 +49,42 @@ def interpretar(section, rows, a):
                 used.add(n)
             if out:return out,used
         if section.startswith('04_'):
-            if not any('muestreo' in norm(v) for v in line):continue
-            pj=next(j for j,v in enumerate(line) if 'muestreo' in norm(v))
+            pj=next((j for j,v in enumerate(line) if 'muestreo' in norm(v) or 'codigo de punto' in norm(v)),None)
+            if pj is None:continue
             start=next((n for n in range(i+1,len(a)) if pj<len(a[n]) and point(a[n][pj])),None)
             if start is None:continue
             heads=[]
             for j in range(len(line)):
-                raw=' '.join(l[j] for l in a[i+1:start] if j<len(l) and l[j]); z=norm(raw)
-                if not any(x in z for x in ('temperatura','conductividad','oxigeno','caudal','ph')):continue
+                if j==pj:continue
+                raw=' '.join(l[j] for l in a[i:start] if j<len(l) and l[j]); z=norm(raw)
+                if not any(x in z.split() for x in ('temperatura','conductividad','oxigeno','caudal','ph')):continue
                 u=re.search(r'\(([^()]*)\)\s*$',raw); heads.append((j,raw[:u.start()].strip() if u else raw,u[1] if u else ''))
             if len(heads)<2:continue
             out=[];used=set()
             for n in range(start,len(a)):
                 l=a[n]
                 if pj>=len(l) or not point(l[pj]):continue
-                vals=[(j,v) for j,v in enumerate(l) if j!=pj and v]
-                # Solo alinear por orden si todos los resultados estan presentes.
-                if len(vals)!=len(heads):continue
-                if any(not re.fullmatch(r'(?i)\s*(?:[<>≤≥=]?\s*[+-]?\d[\d ,.]*|N\.?\s*[DA]\.?|[-–—]+)\s*',v) for j,v in vals):continue
-                for (hj,param,unit),(j,v) in zip(heads,vals):
-                    out.append(measurement(rows[n],l[pj],param,unit,v,j,columna_encabezado=hj+1,criterio_alineacion='ORDEN_COMPLETO_REVISAR'))
-                used.add(n)
+                vals={j:v for j,v in enumerate(l) if j!=pj and v}
+                global GEOMETRIA
+                if GEOMETRIA is None:GEOMETRIA=geometria_tablas()
+                geo=GEOMETRIA.get((rows[n]['id_documento'],rows[n]['id_tabla']),[])
+                def box(k,j):
+                    try:return geo[int(rows[k]['fila'])-1][j]
+                    except (IndexError,ValueError,TypeError):return None
+                mapped=[]
+                for j,v in vals.items():
+                    b=box(n,j); matches=[]
+                    if b and b[2]>b[0]:
+                        for hj,param,unit in heads:
+                            hs=[box(k,hj) for k in range(i,start) if a[k][hj] and box(k,hj)]
+                            if any(max(0,min(b[2],h[2])-max(b[0],h[0]))/min(b[2]-b[0],h[2]-h[0])>=0.85 for h in hs if h[2]>h[0]):matches.append((hj,param,unit))
+                    elif j in {h[0] for h in heads}:matches=[h for h in heads if h[0]==j]
+                    if len(matches)!=1:break
+                    mapped.append((j,v,*matches[0]))
+                if len(mapped)!=len(vals) or len({m[2] for m in mapped})!=len(mapped):continue
+                for j,v,hj,param,unit in mapped:
+                    out.append(measurement(rows[n],l[pj],param,unit,v,j,columna_encabezado=hj+1,criterio_alineacion='GEOMETRIA_O_COLUMNA_REVISAR'))
+                if mapped:used.add(n)
             if out:return out,used
     return [],set()
 
@@ -69,7 +93,7 @@ def run(entrada,salida,calidad):
     out=defaultdict(list); audit=[]; general=defaultdict(lambda:defaultdict(set)); gm={}
     def review(section,r,reason):
         audit.append(dict(meta(r),seccion=section,motivo=reason,original=json.dumps(r,ensure_ascii=False)))
-    aliases={'n expediente':'expediente','cod sinada':'sinada','administrado':'administrado','unidad fiscalizable':'unidad_fiscalizable','departamento':'departamento','provincia':'provincia','distrito':'distrito','direccion y o referencia':'direccion','fecha de supervision':'fecha_supervision','fecha supervision':'fecha_supervision','fecha de la accion de supervision':'fecha_supervision','actividad':'actividad','etapa':'etapa','estado':'estado'}
+    aliases={'n expediente':'expediente','cod sinada':'sinada','administrado':'administrado','unidad fiscalizable':'unidad_fiscalizable','departamento':'departamento','provincia':'provincia','distrito':'distrito','direccion y o referencia':'direccion','fecha de la supervision':'fecha_supervision','fecha de supervision':'fecha_supervision','fecha supervision':'fecha_supervision','fecha de la accion de supervision':'fecha_supervision','actividad':'actividad','etapa':'etapa','estado':'estado'}
     def label(s): return aliases.get(re.sub(r'\s*\d+$','',norm(s).removeprefix('none ')))
     for path in sorted(entrada.glob('*.csv')):
         section=path.stem; out[section]; groups=defaultdict(list)
@@ -101,6 +125,7 @@ def run(entrada,salida,calidad):
                     review(section,r,'Fuente administrativa conservada')
                 continue
             if not tid:
+                for r in rows:review(section,r,'Texto fuente conservado')
                 out[section].extend(dict(meta(r),texto=r.get('texto',''),estado_validacion='PENDIENTE_REVISION') for r in rows); continue
             nuevos, usados = interpretar(section, rows, a)
             if nuevos:
@@ -125,7 +150,7 @@ def run(entrada,salida,calidad):
                         else:out[target].append(dict(meta(r),numero=number,componente=' | '.join(prefix),norte=non[-3],este=non[-2],altitud=non[-1],estado_validacion='PENDIENTE_REVISION'))
                     for r in rows:review(section,r,'Fuente geografica; revisar encabezados y reclasificacion')
                     continue
-            if section.startswith(('04_','05_')):
+            if section.startswith('05_'):
                 header=a[0]; stations={j:v for j,v in enumerate(header) if point(v)}
                 if stations and any('parametro' in norm(v) for line in a[1:5] for v in line):
                     for r,line in zip(rows[1:],a[1:]):

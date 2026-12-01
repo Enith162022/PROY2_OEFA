@@ -12,6 +12,12 @@ __pycache__/
 .env.*
 !.env.example
 
+# Documentos PDF y archivos comprimidos
+*.pdf
+*.zip
+*.rar
+*.7z
+
 # Documentos de entrada
 /01_PDF_ENTRADA/
 
@@ -20,6 +26,7 @@ __pycache__/
 /03_JSON_ESTRUCTURADO/
 /04_CSV_CONSOLIDADO/
 /05_CONTROL_CALIDAD/
+/06_PRUEBAS/
 /07_CSV_ESTANDARIZADO/
 
 # Archivos temporales del sistema
@@ -30,5 +37,3 @@ Thumbs.db
 
 # Configuraciones locales de VS Code
 .vscode/
-# Resultados de pruebas
-/06_PRUEBAS/

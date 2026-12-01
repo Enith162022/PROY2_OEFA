@@ -45,9 +45,9 @@ def evaluar_auxiliar(t, principales):
     s = clasificar(t)
     if s not in NOMBRES[2:5]:
         texto = norm(' '.join(str(c) for r in filas for c in r if c is not None))
-        if ('agua superficial' in texto or 'punto de muestreo' in texto or 'captacion' in texto) and any(re.search(r'\\b\\d[ ]?\\d{3}[ ]?\\d{3}\\b',str(c)) for r in filas for c in r):
+        if ('agua superficial' in texto or 'punto de muestreo' in texto or 'captacion' in texto) and any(re.search(r'\b\d[ ]?\d{3}[ ]?\d{3}\b',str(c)) for r in filas for c in r):
             s = NOMBRES[2]
-        elif sum(bool(r and re.search(r'[a-z]+(?:-[a-z0-9]+)+',norm(r[0])) and sum(bool(re.fullmatch(r'\\d+(?:[.,]\\d+)?',str(c).strip())) for c in r[1:])>=3) for r in filas)>=2:
+        elif sum(bool(r and re.search(r'[a-z]+(?:-[a-z0-9]+)+',norm(r[0])) and sum(bool(re.fullmatch(r'\d+(?:[.,]\d+)?',str(c).strip())) for c in r[1:])>=3) for r in filas)>=2:
             s = NOMBRES[3]
         else:
             return 'REVISAR_SIN_ENCABEZADO', None
